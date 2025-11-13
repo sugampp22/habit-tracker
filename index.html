@@ -6578,25 +6578,31 @@ document.getElementById('time-view-toggle').addEventListener('click', function()
                          closeExportModal();
                          return;
                      }
-             
-                     // Create and trigger download
-                     const dataUri = `data:${mimeType};charset=utf-8,${encodeURIComponent(dataStr)}`;
-                     const exportFileDefaultName = `habit-tracker-export-${formatDateToLocalISO(new Date())}.${fileExtension}`;
-             
-                     const linkElement = document.createElement('a');
-                     linkElement.setAttribute('href', dataUri);
-                     linkElement.setAttribute('download', exportFileDefaultName);
-                     linkElement.click();
-             
-                     // Close the modal
-                     closeExportModal();
-                   } catch (error) {
-                     console.error('Error during export:', error);
-                     alert('An error occurred during export. Please try again.');
-                   } finally {
-                     // Hide loading indicator
-                     hideLoadingIndicator();
-                   }
+                      fileName = `habit-tracker-export-${formatDateToLocalISO(new Date())}.${fileExtension}`;
+                  
+                      // ✅ NEW: Check if we're in a mobile WebView
+                      const isMobileWebView = /Android|webOS|iPhone|iPad|iPod/i.test(navigator.userAgent) && 
+                                               !window.matchMedia('(display-mode: browser)').matches;
+                  
+                      if (isMobileWebView) {
+                        // Mobile WebView method - Show data in a copyable text area
+                        showExportDataModal(dataStr, fileName, format);
+                      } else {
+                        // Browser method - Direct download
+                        const dataUri = `data:${mimeType};charset=utf-8,${encodeURIComponent(dataStr)}`;
+                        const linkElement = document.createElement('a');
+                        linkElement.setAttribute('href', dataUri);
+                        linkElement.setAttribute('download', fileName);
+                        linkElement.click();
+                      }
+                  
+                      closeExportModal();
+                    } catch (error) {
+                      console.error('Error during export:', error);
+                      alert('An error occurred during export. Please try again.');
+                    } finally {
+                      hideLoadingIndicator();
+                    }
                  }
              
                  function convertToCSV(tasks, statusData) {
@@ -8893,6 +8899,73 @@ taskTimeViewSettings = settings.taskTimeViewSettings || {};
             }
           }
         }
+                  // Function to show export data in a modal for mobile devices
+          function showExportDataModal(dataStr, fileName, format) {
+            const modal = document.getElementById('export-data-modal');
+            const textarea = document.getElementById('export-data-textarea');
+            const filenameDisplay = document.getElementById('export-filename');
+            const title = document.getElementById('export-modal-title');
+            
+            // Update modal content
+            title.textContent = `Export Data (${format.toUpperCase()})`;
+            textarea.value = dataStr;
+            filenameDisplay.textContent = fileName;
+            
+            // Show modal
+            modal.classList.add('active');
+          }
+          
+          // Close export data modal
+          document.addEventListener('DOMContentLoaded', function() {
+            document.getElementById('close-export-data-modal').addEventListener('click', function() {
+              document.getElementById('export-data-modal').classList.remove('active');
+            });
+          
+            // Copy to clipboard button
+            document.getElementById('copy-export-data-btn').addEventListener('click', function() {
+              const textarea = document.getElementById('export-data-textarea');
+              textarea.select();
+              
+              try {
+                // Modern way
+                navigator.clipboard.writeText(textarea.value).then(function() {
+                  alert('✅ Data copied to clipboard! Paste it in a note-taking app or email.');
+                }).catch(function() {
+                  // Fallback for older browsers
+                  document.execCommand('copy');
+                  alert('✅ Data copied to clipboard! Paste it in a note-taking app or email.');
+                });
+              } catch (err) {
+                alert('Please manually select and copy the text.');
+              }
+            });
+          
+            // Share button (uses Web Share API if available)
+            document.getElementById('share-export-data-btn').addEventListener('click', function() {
+              const dataStr = document.getElementById('export-data-textarea').value;
+              const fileName = document.getElementById('export-filename').textContent;
+              
+              if (navigator.share) {
+                // Web Share API available (works on mobile)
+                const blob = new Blob([dataStr], { type: 'text/plain' });
+                const file = new File([blob], fileName, { type: 'text/plain' });
+                
+                navigator.share({
+                  title: 'Habit Tracker Export',
+                  text: 'Here is my habit tracker data',
+                  files: [file]
+                }).catch(function(error) {
+                  // If sharing fails, fall back to copy
+                  alert('Sharing failed. Data has been copied to clipboard instead.');
+                  navigator.clipboard.writeText(dataStr);
+                });
+              } else {
+                // Web Share API not available
+                alert('Share feature not available. Data has been copied to clipboard.');
+                navigator.clipboard.writeText(dataStr);
+              }
+            });
+          });
       </script>
       <!-- Loading Indicator -->
       <div class="loading-overlay" id="loading-overlay" style="display: none;">
@@ -8981,5 +9054,38 @@ taskTimeViewSettings = settings.taskTimeViewSettings || {};
         </div>
       </div>
     </div>
+          <!-- Export Data Modal for Mobile -->
+      <div class="modal" id="export-data-modal">
+        <div class="modal-content" style="max-width: 90%; max-height: 80vh;">
+          <div class="modal-header">
+            <h2 class="modal-title" id="export-modal-title">Export Data</h2>
+            <button class="close-btn" id="close-export-data-modal">&times;</button>
+          </div>
+          <div style="padding: 20px;">
+            <p style="color: #764ba2; margin-bottom: 15px; text-align: center;">
+              Copy the text below and save it manually:
+            </p>
+            <textarea id="export-data-textarea" 
+                      readonly 
+                      style="width: 100%; height: 300px; padding: 10px; border: 2px solid #FF5E62; border-radius: 8px; font-family: monospace; font-size: 12px; resize: vertical;"></textarea>
+            <div style="margin-top: 15px; text-align: center;">
+              <button class="export-action-btn" id="copy-export-data-btn" 
+                      style="background: var(--color-green); margin-right: 10px;">
+                <i class="fas fa-copy"></i> Copy to Clipboard
+              </button>
+              <button class="export-action-btn" id="share-export-data-btn" 
+                      style="background: var(--color-blue);">
+                <i class="fas fa-share"></i> Share
+              </button>
+            </div>
+            <p style="color: #999; font-size: 0.85rem; margin-top: 15px; text-align: center;">
+              Filename: <strong id="export-filename"></strong>
+            </p>
+            <p style="color: #999; font-size: 0.85rem; margin-top: 10px; text-align: center;">
+              Paste this into a note-taking app or email it to yourself to save.
+            </p>
+          </div>
+        </div>
+      </div>
    </body>
 </html>
